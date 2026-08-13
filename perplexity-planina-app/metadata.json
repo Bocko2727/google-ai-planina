@@ -1,0 +1,8 @@
+{
+  "name": "ПЛАНИНА — Планировчик на планински преходи",
+  "description": "Планировчик на планински преходи в България (Planina Mountain Trek Planner)",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

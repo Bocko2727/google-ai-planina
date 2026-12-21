@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>The Scale Effect — Interactive 9:16 Preview Player</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --surface: #12151d;
+    --surface-2: #1a1f2b;
+    --text: #f2f5fa;
+    --text-dim: #9aa3b5;
+    --accent: #5b8cff;
+    --accent-2: #a06bff;
+    --accent-3: #ff6b9d;
+    --radius: 24px;
+    --stage-w: min(420px, 100vw);
+    --stage-h: calc(var(--stage-w) * 16 / 9);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    gap: 20px;
+    padding: 16px;
+    overflow-x: hidden;
+  }
+
+  /* ---------- Page header ---------- */
+  .page-header { text-align: center; }
+  .page-header h1 {
+    font-size: clamp(20px, 4vw, 28px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent-3));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .page-header p { color: var(--text-dim); font-size: 13px; margin-top: 4px; }
+
+  /* ---------- Stage (9:16) ---------- */
+  .stage-viewport {
+    width: var(--stage-w);
+    height: var(--stage-h);
+    max-height: calc(100vh - 190px);
+    border-radius: var(--radius);
+    overflow: hidden;
+    position: relative;
+    background: #000;
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,.08),
+      0 30px 80px -20px rgba(91,140,255,.35),
+      0 18px 50px rgba(0,0,0,.6);
+    touch-action: pan-y;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .stage-viewport:active { cursor: grabbing; }
+
+  /* Speaker notch / device chrome */
+  .notch {
+    position: absolute; top: 12px; left: 50%;
+    transform: translateX(-50%);
+    width: 110px; height: 26px;
+    background: #000; border-radius: 14px;
+    z-index: 30; pointer-events: none;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .notch::before, .notch::after {
+    content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: #1d2330; box-shadow: inset 0 0 2px rgba(120,160,255,.4);
+  }
+
+  /* ---------- Scenes & THE SCALE EFFECT ---------- */
+  .scene {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 28px 96px;
+    text-align: center;
+    will-change: transform, opacity, filter;
+    transition:
+      transform 700ms cubic-bezier(.22,1,.36,1),
+      opacity 550ms ease,
+      filter 550ms ease;
+    background: radial-gradient(120% 100% at 50% 0%, #17203a 0%, #0c0f17 60%);
+  }
+  .scene[data-tone="2"] { background: radial-gradient(120% 100% at 50% 0%, #241a3f 0%, #0d0b17 60%); }
+  .scene[data-tone="3"] { background: radial-gradient(120% 100% at 50% 0%, #3a1a2e 0%, #170d12 60%); }
+  .scene[data-tone="4"] { background: radial-gradient(120% 100% at 50% 0%, #0f2f2a 0%, #0a1210 60%); }
+
+  /* Scale effect states */
+  .scene.is-active   { transform: scale(1)     translateY(0); opacity: 1; filter: blur(0); z-index: 10; }
+  .scene.is-above    { transform: scale(.55)   translateY(24%); opacity: 0; filter: blur(14px); z-index: 5; pointer-events: none; }
+  .scene.is-below    { transform: scale(.55)   translateY(-24%); opacity: 0; filter: blur(14px); z-index: 5; pointer-events: none; }
+
+  .scene h2 { font-size: clamp(26px, 8vw, 34px); font-weight: 800; letter-spacing: -0.03em; margin-bottom: 10px; }
+  .scene p  { color: var(--text-dim); font-size: 14px; line-height: 1.6; max-width: 300px; margin: 0 auto; }
+  .kicker {
+    font-size: 11px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 14px;
+  }
+  .scene[data-tone="2"] .kicker { color: var(--accent-2); }
+  .scene[data-tone="3"] .kicker { color: var(--accent-3); }
+  .scene[data-tone="4"] .kicker { color: #3ddc97; }
+
+  /* ---------- Scene demo visuals ---------- */
+  .demo {
+    margin: 26px 0 22px;
+    width: 150px; height: 150px;
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Scene 1: pulsing scale rings */
+  .rings { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); }
+  .rings:nth-child(1) { animation: ringPulse 2.4s ease-out infinite; }
+  .rings:nth-child(2) { animation: ringPulse 2.4s ease-out .8s infinite; }
+  .rings:nth-child(3) { animation: ringPulse 2.4s ease-out 1.6s infinite; }
+  @keyframes ringPulse {
+    0%   { transform: scale(.15); opacity: 1; }
+    100% { transform: scale(1);   opacity: 0; }
+  }
+  .core {
+    width: 54px; height: 54px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 40px rgba(91,140,255,.6);
+    animation: coreBreath 2.4s ease-in-out infinite;
+  }
+  @keyframes coreBreath {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.35); }
+  }
+
+  /* Scene 2: nested zoom frames */
+  .nest { width: 120px; height: 80px; border-radius: 14px; border: 2px solid var(--accent-2); position: relative; animation: nestZoom 5s ease-in-out infinite; }
+  .nest::before {
+    content: ""; position: absolute; inset: 0; border-radius: 14px;
+    border: 2px solid rgba(160,107,255,.55);
+    animation: nestZoom 5s ease-in-out .4s infinite;
+  }
+  .nest::after {
+    content: ""; position: absolute; inset: 0; border-radius: 14px;
+    border: 2px solid rgba(160,107,255,.3);
+    animation: nestZoom 5s ease-in-out .8s infinite;
+  }
+  @keyframes nestZoom {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50%      { transform: scale(1.5); opacity: .25; }
+  }
+
+  /* Scene 3: card stack scale-in */
+  .stack { width: 130px; height: 170px; perspective: 600px; }
+  .stack-card {
+    position: absolute; inset: 0; border-radius: 16px;
+    background: linear-gradient(160deg, var(--accent-3), var(--accent-2));
+    box-shadow: 0 14px 30px rgba(255,107,157,.35);
+    animation: stackScale 4.5s cubic-bezier(.22,1,.36,1) infinite;
+  }
+  .stack-card:nth-child(1) { animation-delay: 0s; }
+  .stack-card:nth-child(2) { animation-delay: 1.5s; opacity: .55; }
+  .stack-card:nth-child(3) { animation-delay: 3s; opacity: .3; }
+  @keyframes stackScale {
+    0%       { transform: scale(.4) translateY(40px) rotate(-6deg); opacity: 0; }
+    35%, 65% { transform: scale(1) translateY(0) rotate(0deg); opacity: 1; }
+    100%     { transform: scale(.4) translateY(40px) rotate(-6deg); opacity: 0; }
+  }
+
+  /* Scene 4: progress-scale bar */
+  .scale-bar { width: 160px; height: 10px; border-radius: 5px; background: #0f1a16; overflow: hidden; position: relative; }
+  .scale-bar::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, #3ddc97, #5b8cff);
+    border-radius: 5px;
+    transform-origin: left center;
+    animation: barScale 3s cubic-bezier(.22,1,.36,1) infinite;
+  }
+  @keyframes barScale {
+    0%   { transform: scaleX(0); }
+    60%  { transform: scaleX(1); }
+    100% { transform: scaleX(1); }
+  }
+  .scale-ghost {
+    margin-top: 18px; font-size: 12px; color: #3ddc97;
+    font-variant-numeric: tabular-nums; letter-spacing: .08em;
+    animation: ghostNum 3s ease-in-out infinite;
+  }
+  @keyframes ghostNum {
+    0%, 100% { opacity: .4; transform: scale(.9); }
+    60%      { opacity: 1; transform: scale(1.08); }
+  }
+
+  /* ---------- Player UI overlay ---------- */
+  .ui-top {
+    position: absolute; top: 48px; left: 0; right: 0;
+    display: flex; justify-content: center; gap: 8px; z-index: 20;
+  }
+  .dot {
+    width: 26px; height: 4px; border-radius: 2px;
+    background: rgba(255,255,255,.22);
+    overflow: hidden; cursor: pointer; padding: 0; border: 0;
+    transition: transform 250ms ease;
+  }
+  .dot:hover { transform: scaleY(1.6); }
+  .dot .fill { display: block; height: 100%; width: 0%; background: #fff; border-radius: 2px; }
+
+  .ui-bottom {
+    position: absolute; bottom: 18px; left: 0; right: 0;
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    z-index: 20;
+  }
+  .ctl {
+    width: 46px; height: 46px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.14);
+    background: rgba(255,255,255,.06);
+    color: var(--text);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    transition: background 200ms ease, transform 200ms ease;
+  }
+  .ctl:hover { background: rgba(255,255,255,.14); transform: translateY(-2px); }
+  .ctl:active { transform: scale(.94); }
+  .ctl.play { width: 60px; height: 60px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: 0; }
+  .ctl svg { width: 20px; height: 20px; fill: currentColor; }
+  .ctl.play svg { width: 24px; height: 24px; }
+
+  .hint {
+    color: var(--text-dim); font-size: 12px;
+    text-align: center;
+  }
+  kbd {
+    background: var(--surface-2); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 6px; padding: 1px 6px; font-size: 11px; font-family: inherit;
+  }
+
+  @media (max-height: 760px) {
+    .page-header p, .hint { display: none; }
+    .page-header h1 { font-size: 18px; margin-bottom: 10px; }
+    body { gap: 12px; padding: 10px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rings, .core, .nest, .nest::before, .nest::after, .stack-card, .scale-bar::after, .scale-ghost { animation: none; }
+    .scene { transition-duration: 1ms; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page-header">
+  <h1>The Scale Effect</h1>
+  <p>Interactive 9:16 preview player — swipe, drag, or use the controls</p>
+</div>
+
+<div class="stage-viewport" id="stage" aria-label="Interactive preview player" role="region" tabindex="0">
+  <div class="notch" aria-hidden="true"></div>
+
+  <div class="ui-top" id="dots" role="tablist" aria-label="Scenes"></div>
+
+  <!-- Scene 1 -->
+  <section class="scene" data-tone="1" role="tabpanel" aria-label="Intro">
+    <div class="kicker">Scene 01</div>
+    <h2>Everything scales</h2>
+    <div class="demo">
+      <span class="rings"></span><span class="rings"></span><span class="rings"></span>
+      <div class="core"></div>
+    </div>
+    <p>The Scale Effect turns ordinary scene changes into depth: each transition is driven by <strong>scale, blur, and parallax</strong> instead of plain fades.</p>
+  </section>
+
+  <!-- Scene 2 -->
+  <section class="scene" data-tone="2" role="tabpanel" aria-label="Nested zoom">
+    <div class="kicker">Scene 02</div>
+    <h2>Zoom inside the frame</h2>
+    <div class="demo"><div class="nest"></div></div>
+    <p>Nested layers scale in sync, pulling the eye toward a focal point — the same trick used in cinematic title cards.</p>
+  </section>
+
+  <!-- Scene 3 -->
+  <section class="scene" data-tone="3" role="tabpanel" aria-label="Card stack">
+    <div class="kicker">Scene 03</div>
+    <h2>Stacked reveals</h2>
+    <div class="demo">
+      <div class="stack">
+        <div class="stack-card"></div>
+        <div class="stack-card"></div>
+        <div class="stack-card"></div>
+      </div>
+    </div>
+    <p>Cards scale up from the depth of the stack, one beat at a time — motion that feels physical, not linear.</p>
+  </section>
+
+  <!-- Scene 4 -->
+  <section class="scene" data-tone="4" role="tabpanel" aria-label="Progress">
+    <div class="kicker">Scene 04</div>
+    <h2>You are the scale</h2>
+    <div class="demo">
+      <div class="scale-bar"></div>
+    </div>
+    <div class="scale-ghost" id="ghostNum">scale(1.00)</div>
+    <p>Drag vertically on this stage — the current scene scales with your finger before it commits.</p>
+  </section>
+
+  <div class="ui-bottom">
+    <button class="ctl" id="prev" aria-label="Previous scene">
+      <svg viewBox="0 0 24 24"><path d="M15.5 4.5 7 12l8.5 7.5V4.5z"/></svg>
+    </button>
+    <button class="ctl play" id="play" aria-label="Play or pause autoplay">
+      <svg viewBox="0 0 24 24" id="playIcon"><path d="M7 4.5v15l13-7.5-13-7.5z"/></svg>
+    </button>
+    <button class="ctl" id="next" aria-label="Next scene">
+      <svg viewBox="0 0 24 24"><path d="M8.5 4.5 17 12l-8.5 7.5V4.5z"/></svg>
+    </button>
+  </div>
+</div>
+
+<p class="hint">Swipe or drag vertically · <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>←</kbd> <kbd>→</kbd> to navigate · <kbd>Space</kbd> toggles autoplay</p>
+
+<script>
+(() => {
+  const stage  = document.getElementById("stage");
+  const scenes = [...document.querySelectorAll(".scene")];
+  const dotsWrap = document.getElementById("dots");
+  const playBtn = document.getElementById("play");
+  const playIcon = document.getElementById("playIcon");
+  const prevBtn = document.getElementById("prev");
+  const nextBtn = document.getElementById("next");
+  const ghostNum = document.getElementById("ghostNum");
+
+  const DUR = 6000;            // ms per scene in autoplay
+  let index = 0;
+  let playing = true;
+  let progress = 0;            // 0..1 within current scene
+  let lastT = performance.now();
+  let dragging = false, dragStartY = 0, dragDy = 0;
+
+  const ICON_PLAY  = "M7 4.5v15l13-7.5-13-7.5z";
+  const ICON_PAUSE = "M6 4.5h4v15H6zM14 4.5h4v15h-4z";
+
+  // Build progress dots
+  const dots = scenes.map((_, i) => {
+    const b = document.createElement("button");
+    b.className = "dot";
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-label", "Go to scene " + (i + 1));
+    b.innerHTML = '<span class="fill"></span>';
+    b.addEventListener("click", () => { goTo(i); });
+    dotsWrap.appendChild(b);
+    return b;
+  });
+
+  function render(dragOffset = 0) {
+    // dragOffset in px, negative = dragging up = next scene
+    const h = stage.clientHeight || 1;
+    const t = Math.max(-1, Math.min(1, -dragOffset / (h * 0.55))); // -1..1 commit threshold
+    scenes.forEach((s, i) => {
+      let d = i - index;                     // signed distance from active
+      if (dragging && d !== 0 && Math.sign(d) === Math.sign(t)) {
+        // live partial scale while dragging toward a neighbour
+        const p = Math.min(1, Math.abs(t));
+        if (Math.abs(d) === 1) {
+          s.style.transition = "none";
+          s.style.transform =
+            `scale(${0.55 + 0.45 * p}) translateY(${(d < 0 ? 1 : -1) * 24 * (1 - p)}%)`;
+          s.style.opacity = p;
+          s.style.filter = `blur(${14 * (1 - p)}px)`;
+        }
+      } else {
+        s.style.transition = "";
+        s.style.transform = "";
+        s.style.opacity = "";
+        s.style.filter = "";
+        s.classList.toggle("is-active", i === index);
+        s.classList.toggle("is-above", i > index);
+        s.classList.toggle("is-below", i < index);
+      }
+    });
+
+    dots.forEach((d, i) => {
+      d.querySelector(".fill").style.width = i < index ? "100%" : i === index ? (progress * 100) + "%" : "0%";
+      d.style.background = i === index ? "rgba(255,255,255,.4)" : "rgba(255,255,255,.22)";
+    });
+
+    if (ghostNum) {
+      const s = (1 + t * 0.55).toFixed(2);
+      ghostNum.textContent = `scale(${Math.max(.1, s)})`;
+    }
+  }
+
+  function goTo(i) {
+    index = (i + scenes.length) % scenes.length;
+    progress = 0;
+    render();
+  }
+  const next = () => goTo(index + 1);
+  const prev = () => goTo(index - 1);
+
+  function setPlaying(p) {
+    playing = p;
+    playIcon.firstElementChild.setAttribute("d", p ? ICON_PAUSE : ICON_PLAY);
+    playBtn.setAttribute("aria-label", p ? "Pause autoplay" : "Play autoplay");
+  }
+
+  // Autoplay loop
+  function tick(now) {
+    const dt = now - lastT; lastT = now;
+    if (playing && !dragging) {
+      progress += dt / DUR;
+      if (progress >= 1) next();
+    }
+    render(dragging ? dragDy : 0);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  // ---- Interaction: drag / swipe ----
+  const startY = (e) => {
+    const p = e.touches ? e.touches[0] : e;
+    return p.clientY;
+  };
+  stage.addEventListener("pointerdown", (e) => {
+    dragging = true; dragStartY = startY(e); dragDy = 0;
+    stage.setPointerCapture?.(e.pointerId);
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    dragDy = startY(e) - dragStartY;
+  });
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    const h = stage.clientHeight || 1;
+    if (Math.abs(dragDy) > h * 0.18) (dragDy < 0 ? next : prev)();
+    dragDy = 0;
+    render();
+  };
+  stage.addEventListener("pointerup", endDrag);
+  stage.addEventListener("pointercancel", endDrag);
+  stage.addEventListener("pointerleave", endDrag);
+
+  // Wheel navigation (debounced)
+  let wheelLock = 0;
+  stage.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const now = Date.now();
+    if (now - wheelLock < 650 || Math.abs(e.deltaY) < 12) return;
+    wheelLock = now;
+    (e.deltaY > 0 ? next : prev)();
+  }, { passive: false });
+
+  // Keyboard
+  stage.addEventListener("keydown", (e) => {
+    if (["ArrowDown", "ArrowRight"].includes(e.key)) { e.preventDefault(); next(); }
+    if (["ArrowUp", "ArrowLeft"].includes(e.key))    { e.preventDefault(); prev(); }
+    if (e.key === " ") { e.preventDefault(); setPlaying(!playing); }
+  });
+
+  playBtn.addEventListener("click", () => setPlaying(!playing));
+  nextBtn.addEventListener("click", next);
+  prevBtn.addEventListener("click", prev);
+
+  window.addEventListener("resize", () => render());
+  setPlaying(true);
+  render();
+})();
+</script>
+</body>
+</html>
